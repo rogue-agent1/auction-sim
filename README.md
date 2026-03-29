@@ -1,10 +1,11 @@
-# Auction Sim
+# auction_sim
 
-A zero-dependency Python CLI tool.
+auction_sim: Auction mechanism simulations (English, Dutch, Vickrey, sealed-bid).
+
+Single-file, zero-dependency Python CLI.
 
 ## Usage
 
 ```bash
-python auction_sim.py test
-python auction_sim.py demo
+python3 auction_sim.py test
 ```

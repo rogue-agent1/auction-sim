@@ -1,60 +1,83 @@
 #!/usr/bin/env python3
-"""Auction simulator — English, Dutch, sealed-bid, Vickrey."""
-import sys, random
+"""auction_sim: Auction mechanism simulations (English, Dutch, Vickrey, sealed-bid)."""
+import random, sys
 
 class Bidder:
-    def __init__(self, name, valuation): self.name, self.valuation = name, valuation
+    def __init__(self, name, valuation):
+        self.name = name; self.valuation = valuation
 
-def english_auction(bidders, start=0, increment=1):
-    price, active = start, list(bidders)
+def english_auction(bidders, reserve=0, increment=1):
+    price = reserve
+    active = list(bidders)
     winner = None
+    rounds = 0
     while len(active) > 1:
-        still_in = [b for b in active if b.valuation >= price + increment]
-        if len(still_in) <= 1:
-            winner = still_in[0] if still_in else active[0]
+        rounds += 1
+        new_active = [b for b in active if b.valuation >= price + increment]
+        if len(new_active) <= 1:
+            if new_active:
+                winner = new_active[0]
+                price = price + increment
+            elif active:
+                winner = max(active, key=lambda b: b.valuation)
             break
-        active = still_in; price += increment
-    if not winner: winner = active[0]
-    return {"winner": winner.name, "price": price, "type": "english"}
+        active = new_active
+        price += increment
+    if winner is None and active:
+        winner = active[0]
+    return {"winner": winner.name if winner else None, "price": price, "rounds": rounds}
 
-def vickrey_auction(bidders):
-    sorted_b = sorted(bidders, key=lambda b: b.valuation, reverse=True)
-    return {"winner": sorted_b[0].name, "price": sorted_b[1].valuation, "type": "vickrey"}
+def vickrey_auction(bidders, reserve=0):
+    valid = [b for b in bidders if b.valuation >= reserve]
+    if not valid: return {"winner": None, "price": 0}
+    valid.sort(key=lambda b: -b.valuation)
+    winner = valid[0]
+    price = valid[1].valuation if len(valid) > 1 else reserve
+    return {"winner": winner.name, "price": price}
 
-def sealed_first(bidders):
-    sorted_b = sorted(bidders, key=lambda b: b.valuation, reverse=True)
-    return {"winner": sorted_b[0].name, "price": sorted_b[0].valuation, "type": "sealed_first"}
+def sealed_bid(bidders, reserve=0):
+    valid = [b for b in bidders if b.valuation >= reserve]
+    if not valid: return {"winner": None, "price": 0}
+    winner = max(valid, key=lambda b: b.valuation)
+    return {"winner": winner.name, "price": winner.valuation}
 
-def dutch_auction(bidders, start=100, decrement=1):
-    price = start
+def dutch_auction(bidders, start_price, decrement=1):
+    price = start_price
     while price > 0:
         takers = [b for b in bidders if b.valuation >= price]
         if takers:
             winner = max(takers, key=lambda b: b.valuation)
-            return {"winner": winner.name, "price": price, "type": "dutch"}
+            return {"winner": winner.name, "price": price}
         price -= decrement
-    return None
+    return {"winner": None, "price": 0}
 
-def main():
-    if len(sys.argv) < 2: print("Usage: auction_sim.py <demo|test>"); return
-    if sys.argv[1] == "test":
-        bs = [Bidder("A", 50), Bidder("B", 80), Bidder("C", 60)]
-        e = english_auction(bs, start=10, increment=5)
-        assert e["winner"] == "B"; assert e["price"] <= 80
-        v = vickrey_auction(bs)
-        assert v["winner"] == "B"; assert v["price"] == 60  # second-highest
-        s = sealed_first(bs)
-        assert s["winner"] == "B"; assert s["price"] == 80
-        d = dutch_auction(bs, start=100, decrement=5)
-        assert d["winner"] == "B"
-        # Single bidder
-        r = english_auction([Bidder("X", 100)])
-        assert r["winner"] == "X"
-        print("All tests passed!")
-    else:
-        bs = [Bidder("Alice", 75), Bidder("Bob", 90), Bidder("Carol", 60)]
-        for fn in [english_auction, vickrey_auction, sealed_first]:
-            r = fn(bs) if fn != english_auction else fn(bs, 10, 5)
-            print(f"  {r['type']}: winner={r['winner']}, price={r['price']}")
+def test():
+    bidders = [Bidder("A", 100), Bidder("B", 80), Bidder("C", 60)]
+    # English
+    r1 = english_auction(bidders, reserve=0, increment=5)
+    assert r1["winner"] == "A"
+    assert r1["price"] <= 100
+    # Vickrey (second-price)
+    r2 = vickrey_auction(bidders)
+    assert r2["winner"] == "A"
+    assert r2["price"] == 80  # Second highest bid
+    # Sealed (first-price)
+    r3 = sealed_bid(bidders)
+    assert r3["winner"] == "A"
+    assert r3["price"] == 100
+    # Dutch
+    r4 = dutch_auction(bidders, start_price=120, decrement=5)
+    assert r4["winner"] == "A"
+    assert r4["price"] == 100
+    # Reserve not met
+    r5 = vickrey_auction(bidders, reserve=200)
+    assert r5["winner"] is None
+    # Single bidder
+    r6 = vickrey_auction([Bidder("X", 50)], reserve=0)
+    assert r6["winner"] == "X"
+    assert r6["price"] == 0  # No second bidder
+    print("All tests passed!")
 
-if __name__ == "__main__": main()
+if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] == "test": test()
+    else: print("Usage: auction_sim.py test")
